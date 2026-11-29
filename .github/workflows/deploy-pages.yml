@@ -68,12 +68,15 @@ jobs:
           cp -R apps/web/. site/web/
           cp -R apps/web/store/. site/store/
           cp apps/web/favicon.svg site/favicon.svg
+          cp apps/web/robots.txt apps/web/sitemap.xml site/
+          mkdir -p site/questpulse
+          cp apps/parent/404.html site/questpulse/index.html
           cp apps/parent/index.html apps/parent/404.html apps/parent/bootstrap.js apps/parent/styles.css site/
           cp -R dist/browser/runtime site/
           BASE_PATH="${{ steps.pages.outputs.base_path }}"
           if [ -n "$BASE_PATH" ]; then BASE_PATH="/${BASE_PATH#/}"; fi
           BASE_HREF="${BASE_PATH%/}/"
-          sed -i "s|__TLCE_BASE_HREF__|$BASE_HREF|g" site/index.html site/404.html
+          sed -i "s|__TLCE_BASE_HREF__|$BASE_HREF|g" site/index.html site/404.html site/questpulse/index.html
 
       - name: Upload website artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
@@ -148,6 +151,14 @@ jobs:
           }
           assert.ok(!csp.includes("'unsafe-inline'"), "Deployed CSP must not allow unsafe inline execution");
 
+          const www = await fetch("https://www.tlce.store/", {
+            headers: { accept: "text/html", "cache-control": "no-cache" },
+            redirect: "follow",
+            signal: AbortSignal.timeout(10000),
+          });
+          assert.equal(www.status, 200, "www hostname must resolve successfully");
+          assert.equal(new URL(www.url).hostname, "tlce.store", "www must canonically redirect to the apex domain");
+
           const assets = [
             ["styles.css", /text\/css/i],
             ["bootstrap.js", /javascript/i],
@@ -160,6 +171,11 @@ jobs:
             ["store/store.css", /text\/css/i],
             ["store/store.js", /javascript/i],
             ["store/data/apps.json", /json/i],
+            ["store/developers/index.html", /text\/html/i],
+            ["store/product/index.html", /text\/html/i],
+            ["questpulse/index.html", /text\/html/i],
+            ["robots.txt", /text\/plain/i],
+            ["sitemap.xml", /xml/i],
           ];
           for (const [path, expectedType] of assets) {
             const response = await get(path, expectedType);
@@ -174,5 +190,17 @@ jobs:
             }
           }
 
-          console.log("Production smoke check passed: TLCE parent, store, CSP, runtime and catalogues.");
+          const questpulse = await get("questpulse/", /text\/html/i);
+          const questpulseHtml = await questpulse.text();
+          assert.match(questpulseHtml, /QuestPulse/);
+          assert.match(questpulseHtml, /bootstrap\.js/);
+          assert.match(questpulseHtml, /PARENT PLATFORM/);
+          assert.ok(!questpulseHtml.includes("__TLCE_BASE_HREF__"), "QuestPulse route must have a resolved base URL");
+
+          const sitemap = await get("sitemap.xml", /xml/i);
+          assert.match(await sitemap.text(), /https:\/\/tlce\.store\/questpulse\//);
+          const robots = await get("robots.txt", /text\/plain/i);
+          assert.match(await robots.text(), /Sitemap: https:\/\/tlce\.store\/sitemap\.xml/);
+
+          console.log("Production smoke check passed: TLCE parent, QuestPulse route, store, www redirect, sitemap, robots, CSP, runtime and catalogues.");
           NODE
