@@ -26,7 +26,7 @@ function fakeDb(rows: Record<string, Row | null | Row[]> , log: Array<{sql:strin
 const spaceSql = "SELECT id, owner_id, visibility, status FROM spaces WHERE id = ?1 LIMIT 1";
 const memberSql = "SELECT space_id, user_id, role FROM space_members WHERE space_id = ?1 AND user_id = ?2 LIMIT 1";
 const itemSql = "SELECT id, space_id, created_by, visibility, status FROM space_items WHERE space_id = ?1 AND id = ?2 LIMIT 1";
-const grantsSql = "SELECT space_id, item_id, subject_user_id, permission, expires_at FROM access_grants WHERE space_id = ?1 AND subject_user_id = ?2 AND (item_id IS NULL OR item_id = ?3) AND (expires_at IS NULL OR expires_at > ?4)";
+const grantsSql = "SELECT space_id, item_id, subject_user_id, permission, expires_at FROM access_grants WHERE space_id = ?1 AND subject_user_id = ?2 AND (item_id IS NULL OR item_id = ?3) AND (expires_at IS NULL OR julianday(expires_at) > julianday(?4))";
 
 const baseRows = {
   [spaceSql]: { id: "s-a", owner_id: "issuer:user-a", visibility: "private", status: "active" },

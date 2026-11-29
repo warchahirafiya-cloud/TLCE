@@ -102,7 +102,7 @@ export default {
     }
 
     const match = url.pathname.match(/^\/api\/spaces\/([^/]+)(?:\/items\/([^/]+))?$/);
-    if (!match || !validId(match[1]! ) || (match[2] && !validId(match[2]))) {
+    if (!match || !validId(match[1]!) || (match[2] && !validId(match[2]))) {
       return json({ error: "Not found" }, 404, origin);
     }
     const spaceId = decodeURIComponent(match[1]!);
@@ -117,7 +117,7 @@ export default {
       const item = await env.SPACES_DB.prepare(
         "SELECT id, title, item_type, body, visibility, status, created_at, updated_at FROM space_items WHERE space_id = ?1 AND id = ?2 LIMIT 1",
       ).bind(spaceId, itemId).first<ItemDetail>();
-      if (!item || item.status !== "published") return json({ error: "Not found" }, 404, origin);
+      if (!item) return json({ error: "Not found" }, 404, origin);
       return json({ item }, 200, origin);
     }
 
