@@ -12,7 +12,7 @@
 |---|---|---|
 | GitHub Pages visitor IP handling | GitHub states that visitor IP addresses are logged and stored for security purposes | **Documented by provider** |
 | Exact GitHub Pages request-log retention duration | Not stated in the Pages documentation reviewed; the general privacy statement describes retention by purpose and legal need, not a Pages-specific number | **Not established** |
-| Cloudflare request-log retention | Depends on which Cloudflare logging product/dataset is active; Logpull retention is disabled by default and is a legacy Enterprise-only feature | **Product-specific documentation; account state unknown** |
+| Cloudflare request/event logs | Logpull is legacy and Enterprise-only; Logpush is available across Free, Pro, Business, and Enterprise, subject to dataset entitlements, and sends logs to a configured external destination | **Product-specific documentation; account state and destination retention unknown** |
 | Cloudflare audit-log retention | Cloudflare Audit Logs v2 states 18-month retention; these are account activity logs, not visitor HTTP request logs | **Documented by provider; account applicability/state not inspected** |
 | Production HTTP response headers | Live requests could not be completed from this execution environment; no header values are asserted | **Not verified** |
 | Header configuration in repository deployment | The Pages workflow assembles a static artifact from explicitly copied paths and does not copy a response-header configuration file | **Verified from repository workflow** |
@@ -46,7 +46,17 @@ Source: https://developers.cloudflare.com/logs/logpull/enabling-log-retention/
 
 This is specifically the Logpull retention flag. It does **not** prove that all Cloudflare logging products or datasets are disabled for a particular zone.
 
-### 3.2 Cloudflare Observability Logs / datasets
+#### 3.2 Logpush (distinct from Logpull)
+
+Cloudflare Logpush is available on Free, Pro, Business, and Enterprise plans, but dataset availability depends on enabled Cloudflare products and account entitlements. Logpush sends request or event records in batches to a configured storage or log-management destination. Logpush itself does not provide storage or search; retention therefore also depends on the destination's storage, lifecycle, and deletion settings.
+
+Cloudflare notes that Logpush cannot backfill historical records if a job is disabled or fails during a period. Enabling a Logpush job would create an additional data flow and potentially incur destination/storage or product charges; no such job should be enabled without an explicit design and cost review.
+
+Sources:
+- https://developers.cloudflare.com/logs/logpush/
+- https://developers.cloudflare.com/logs/faq/general-faq/
+
+### 3.3 Cloudflare Observability Logs / datasets
 
 Cloudflare's Logs documentation describes multiple datasets (including HTTP requests, security events, Workers, R2, and AI Gateway). Available fields and retention periods vary by dataset, and some datasets must be enabled in their source product.
 
@@ -54,7 +64,7 @@ Source: https://developers.cloudflare.com/observability/logs/
 
 **Conclusion:** The TLCE Cloudflare account must be inspected to determine whether Cloudflare is active in the delivery path and which request/security datasets, if any, are enabled. Public documentation alone cannot reveal the account's current settings.
 
-### 3.3 Cloudflare Security Events
+### 3.4 Cloudflare Security Events
 
 Cloudflare's WAF Security Events documentation lists historical availability of up to 31 days, with dashboard sampling/feature differences by plan.
 
@@ -62,7 +72,7 @@ Source: https://developers.cloudflare.com/waf/analytics/security-events/
 
 Security Events are security actions/events, not a complete substitute for raw HTTP request logs.
 
-### 3.4 Cloudflare Audit Logs
+### 3.5 Cloudflare Audit Logs
 
 Cloudflare Audit Logs v2 documentation states that account audit logs are retained for 18 months. These records capture account/user/system activity and configuration changes; they are not the same as visitor HTTP request logs.
 
@@ -99,7 +109,7 @@ Sources:
 These items remain open because public documentation cannot inspect the user's provider account:
 
 1. Confirm whether the domain is proxied through Cloudflare or resolves directly to GitHub Pages.
-2. If Cloudflare is active, record the zone plan and the enabled status of HTTP request logs, Logpush, Logs/Log Explorer datasets, Security Events, and any Workers/R2 datasets relevant to TLCE.
+2. If Cloudflare is active, record the zone plan and the enabled status of Logpull (if Enterprise), Logpush jobs and destinations, Logs/Log Explorer datasets, Security Events, and any Workers/R2 datasets relevant to TLCE.
 3. If Logpull is available for the plan, inspect its retention flag; do not change it during this audit.
 4. Confirm the configured retention and deletion behavior for any enabled datasets and any external Logpush destination.
 5. Inspect the actual production response headers for the three URLs above from a network environment that can resolve and reach the domain.
