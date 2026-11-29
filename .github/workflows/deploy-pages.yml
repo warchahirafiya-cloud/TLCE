@@ -72,6 +72,8 @@ jobs:
           mkdir -p site/questpulse
           cp apps/parent/404.html site/questpulse/index.html
           cp apps/parent/index.html apps/parent/404.html apps/parent/bootstrap.js apps/parent/styles.css site/
+          mkdir -p site/privacy
+          cp apps/parent/privacy.html site/privacy/index.html
           cp -R dist/browser/runtime site/
           BASE_PATH="${{ steps.pages.outputs.base_path }}"
           if [ -n "$BASE_PATH" ]; then BASE_PATH="/${BASE_PATH#/}"; fi
@@ -174,6 +176,7 @@ jobs:
             ["store/developers/index.html", /text\/html/i],
             ["store/product/index.html", /text\/html/i],
             ["questpulse/index.html", /text\/html/i],
+            ["privacy/", /text\/html/i],
             ["robots.txt", /text\/plain/i],
             ["sitemap.xml", /xml/i],
           ];
@@ -196,6 +199,12 @@ jobs:
           assert.match(questpulseHtml, /bootstrap\.js/);
           assert.match(questpulseHtml, /PARENT PLATFORM/);
           assert.ok(!questpulseHtml.includes("__TLCE_BASE_HREF__"), "QuestPulse route must have a resolved base URL");
+
+          const privacy = await get("privacy/", /text\/html/i);
+          const privacyHtml = await privacy.text();
+          assert.match(privacyHtml, /إشعار الخصوصية والبيانات/);
+          assert.match(privacyHtml, /tlce\.questpulse\.saved-guides\.v1/);
+          assert.match(privacyHtml, /contact@tlce\.store/);
 
           const sitemap = await get("sitemap.xml", /xml/i);
           assert.match(await sitemap.text(), /https:\/\/tlce\.store\/questpulse\//);
