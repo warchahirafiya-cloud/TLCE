@@ -70,18 +70,13 @@ jobs:
           cp apps/web/favicon.svg site/favicon.svg
           cp apps/web/robots.txt apps/web/sitemap.xml site/
           mkdir -p site/questpulse
-          cp apps/web/questpulse/index.html site/questpulse/index.html
-          sed -i \
-            -e 's|href="../styles.css"|href="../web/styles.css"|g' \
-            -e 's|href="../ui-system.css"|href="../web/ui-system.css"|g' \
-            -e 's|src="../questpulse.js"|src="../web/questpulse.js"|g' \
-            site/questpulse/index.html
+          cp apps/parent/404.html site/questpulse/index.html
           cp apps/parent/index.html apps/parent/404.html apps/parent/bootstrap.js apps/parent/styles.css site/
           cp -R dist/browser/runtime site/
           BASE_PATH="${{ steps.pages.outputs.base_path }}"
           if [ -n "$BASE_PATH" ]; then BASE_PATH="/${BASE_PATH#/}"; fi
           BASE_HREF="${BASE_PATH%/}/"
-          sed -i "s|__TLCE_BASE_HREF__|$BASE_HREF|g" site/index.html site/404.html
+          sed -i "s|__TLCE_BASE_HREF__|$BASE_HREF|g" site/index.html site/404.html site/questpulse/index.html
 
       - name: Upload website artifact
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
@@ -198,8 +193,9 @@ jobs:
           const questpulse = await get("questpulse/", /text\/html/i);
           const questpulseHtml = await questpulse.text();
           assert.match(questpulseHtml, /QuestPulse/);
-          assert.match(questpulseHtml, /..\/web\/questpulse\.js/);
-          assert.match(questpulseHtml, /..\/web\/ui-system\.css/);
+          assert.match(questpulseHtml, /bootstrap\.js/);
+          assert.match(questpulseHtml, /PARENT PLATFORM/);
+          assert.ok(!questpulseHtml.includes("__TLCE_BASE_HREF__"), "QuestPulse route must have a resolved base URL");
 
           const sitemap = await get("sitemap.xml", /xml/i);
           assert.match(await sitemap.text(), /https:\/\/tlce\.store\/questpulse\//);
