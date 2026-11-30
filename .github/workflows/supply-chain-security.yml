@@ -1,0 +1,40 @@
+name: Supply Chain Security
+on:
+  push:
+    branches:
+      - main
+      - fix/**
+      - feat/**
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit-and-sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Audit dependency vulnerabilities
+        run: npm audit --audit-level=high
+      - name: Generate CycloneDX software bill of materials
+        run: npm sbom --sbom-format=cyclonedx > tlce-sbom.cdx.json
+      - name: Validate generated SBOM
+        run: node --input-type=module -e "import fs from 'node:fs'; const sbom=JSON.parse(fs.readFileSync('tlce-sbom.cdx.json','utf8')); if(sbom.bomFormat!=='CycloneDX'||!Array.isArray(sbom.components)||sbom.components.length===0) process.exit(1); console.log('SBOM components:',sbom.components.length)"
+      - name: Upload CycloneDX SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlce-sbom-${{ github.sha }}
+          path: tlce-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30

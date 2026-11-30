@@ -26,6 +26,10 @@ Every module must declare:
 ## 5. Security boundaries
 Apply least privilege, deny-by-default authorization, secret isolation, input validation, auditability, and explicit trust boundaries between modules and providers. Never commit credentials, tokens, private keys, or production secrets.
 
+### 5.1 Module execution trust boundary
+
+The current Runtime Engine is an in-process lifecycle coordinator for trusted, source-controlled modules only. Manifest permissions are not a sandbox, and Shadow DOM is not a JavaScript isolation boundary. Do not load third-party or user-supplied executable code. The target isolation model, threat actors, signing requirements, and acceptance gates are defined in [Module Isolation Threat Model](security/MODULE_ISOLATION_THREAT_MODEL.md). Cloud resources and isolation adapters remain unimplemented until separately reviewed and approved.
+
 ## 6. Change management
 Architecture changes are developed on feature branches, reviewed, and tested before merge to `main`. Destructive migrations, production deployments, DNS changes, paid services, and secret provisioning require separate explicit approval.
 
