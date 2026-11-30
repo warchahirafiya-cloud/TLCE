@@ -134,3 +134,17 @@ Until the gates above are met:
 - No public module-registration endpoint.
 - No module-provided credentials or direct access to host bindings.
 - No Cloudflare resource provisioning, DNS changes, paid service activation, secret provisioning, or production deployment as part of this design.
+
+
+## 10. Gate B contract/mock implementation status
+
+A provider-neutral contract and in-memory test adapter now exist at:
+- `packages/contracts/src/module-execution.ts`
+- `runtime/engine/src/module-execution-mock.ts`
+- `runtime/engine/test/module-execution-mock.test.ts`
+
+The contract defines protocol version 1, JSON-only request/result types, a host-supplied module/tenant identity, three allowlisted example methods, capability descriptors, typed error codes, and the `ModuleExecutionAdapter` interface. The mock validates plain data objects, rejects accessors and prototype-bearing values, enforces explicit payload byte/depth limits, maps methods to required capabilities, denies by default, and suppresses handler exception details.
+
+Replay detection is only an in-memory bounded FIFO per adapter instance. Once an ID is evicted it may be accepted again; this is not durable or distributed replay protection. The mock's authorization callback is test scaffolding, not an authenticated identity provider or production capability broker.
+
+This work does **not** connect the adapter to `RuntimeEngine`, execute module code, create a process/Worker/iframe/network boundary, enforce tenant isolation outside the mock callback, provide quotas beyond message size/depth, or implement production audit, signing, artifact verification, or deployment. RuntimeEngine remains trusted first-party in-process code only. No production route or infrastructure is enabled by this contract.
