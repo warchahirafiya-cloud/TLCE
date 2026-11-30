@@ -77,7 +77,7 @@ test("rejects unknown RPC methods", async () => {
 test("rejects prototype-bearing payload objects", async () => {
   const payload = Object.create({ inherited: true }) as Record<string, unknown>;
   payload.profileId = "profile-1";
-  const response = await authorizedAdapter().execute(identity, request({ payload: payload as ModuleRpcRequest["payload"] }));
+  const response = await authorizedAdapter().execute(identity, request({ payload: payload as unknown as ModuleRpcRequest["payload"] }));
   assert.equal(response.ok, false);
   if (!response.ok) assert.equal(response.error.code, "INVALID_REQUEST");
 });
@@ -139,7 +139,7 @@ test("rejects non-JSON values and sparse arrays", async () => {
   sparse[1] = "value";
   const sparseResponse = await adapter.execute(identity, request({
     requestId: "req-sparse",
-    payload: sparse as ModuleRpcRequest["payload"],
+    payload: sparse as unknown as ModuleRpcRequest["payload"],
   }));
   assert.equal(sparseResponse.ok, false);
   if (!sparseResponse.ok) assert.equal(sparseResponse.error.code, "INVALID_REQUEST");
