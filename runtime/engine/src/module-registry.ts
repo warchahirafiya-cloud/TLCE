@@ -7,6 +7,61 @@ export interface RegisteredModule {
 
 const ID_PATTERN = /^[a-z][a-z0-9-]{2,63}$/;
 const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
+const VERSION_RANGE_PATTERN = /^(?:\*|[~^]?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?)$/;
+
+interface ParsedVersion {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: string[];
+}
+
+function parseVersion(version: string): ParsedVersion | undefined {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/.exec(version);
+  if (!match) return undefined;
+  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]), prerelease: match[4] ? match[4].split(".") : [] };
+}
+
+function compareVersions(left: ParsedVersion, right: ParsedVersion): number {
+  for (const key of ["major", "minor", "patch"] as const) {
+    if (left[key] !== right[key]) return left[key] < right[key] ? -1 : 1;
+  }
+  if (left.prerelease.length === 0 || right.prerelease.length === 0) {
+    if (left.prerelease.length === right.prerelease.length) return 0;
+    return left.prerelease.length === 0 ? 1 : -1;
+  }
+  const length = Math.max(left.prerelease.length, right.prerelease.length);
+  for (let index = 0; index < length; index += 1) {
+    const a = left.prerelease[index], b = right.prerelease[index];
+    if (a === undefined) return -1;
+    if (b === undefined) return 1;
+    if (a === b) continue;
+    const aNumeric = /^\d+$/.test(a), bNumeric = /^\d+$/.test(b);
+    if (aNumeric && bNumeric) return Number(a) < Number(b) ? -1 : 1;
+    if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
+    return a < b ? -1 : 1;
+  }
+  return 0;
+}
+
+function satisfiesVersionRange(version: string, range: string): boolean {
+  if (range === "*") return true;
+  if (!range.startsWith("^") && !range.startsWith("~")) return version === range;
+  const requested = parseVersion(range.slice(1)), actual = parseVersion(version);
+  if (!requested || !actual) return false;
+  if (actual.prerelease.length > 0 &&
+      (requested.prerelease.length === 0 || actual.major !== requested.major ||
+       actual.minor !== requested.minor || actual.patch !== requested.patch)) return false;
+  if (compareVersions(actual, requested) < 0) return false;
+  const upper = range.startsWith("~")
+    ? { major: requested.major, minor: requested.minor + 1, patch: 0, prerelease: [] }
+    : requested.major > 0
+      ? { major: requested.major + 1, minor: 0, patch: 0, prerelease: [] }
+      : requested.minor > 0
+        ? { major: 0, minor: requested.minor + 1, patch: 0, prerelease: [] }
+        : { major: 0, minor: 0, patch: requested.patch + 1, prerelease: [] };
+  return compareVersions(actual, upper) < 0;
+}
 
 function cloneManifest(manifest: ModuleManifest): ModuleManifest {
   return {
@@ -64,8 +119,7 @@ export class ModuleRegistry {
         if (!dependencyRecord) {
           throw new Error(`Missing module dependency: ${dependency.moduleId}`);
         }
-        if (dependency.versionRange !== "*" &&
-            dependencyRecord.manifest.version !== dependency.versionRange) {
+        if (!satisfiesVersionRange(dependencyRecord.manifest.version, dependency.versionRange)) {
           throw new Error(
             `Incompatible dependency ${dependency.moduleId}: required ${dependency.versionRange}, found ${dependencyRecord.manifest.version}`,
           );
@@ -100,7 +154,7 @@ export class ModuleRegistry {
       if (!dependency || typeof dependency.moduleId !== "string" ||
           !ID_PATTERN.test(dependency.moduleId) ||
           typeof dependency.versionRange !== "string" ||
-          (dependency.versionRange !== "*" && !VERSION_PATTERN.test(dependency.versionRange))) {
+          !VERSION_RANGE_PATTERN.test(dependency.versionRange)) {
         throw new Error("Invalid module dependency declaration");
       }
       if (dependency.moduleId === manifest.id || dependencyIds.has(dependency.moduleId)) {
