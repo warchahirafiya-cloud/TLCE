@@ -135,6 +135,15 @@ interface ValidatedRequest {
   payload: JsonValue;
 }
 
+function readSafeRequestId(input: unknown): string {
+  if (!isPlainRecord(input)) return "";
+  const descriptor = Object.getOwnPropertyDescriptor(input, "requestId");
+  return descriptor && "value" in descriptor &&
+    typeof descriptor.value === "string" && REQUEST_ID_PATTERN.test(descriptor.value)
+    ? descriptor.value
+    : "";
+}
+
 function validateRequest(
   input: unknown,
   maxPayloadBytes: number,
@@ -205,10 +214,7 @@ export class MockModuleExecutionAdapter implements ModuleExecutionAdapter {
     let requestId = "";
     try {
       validateIdentity(identityInput);
-      if (isPlainRecord(requestInput) && typeof requestInput.requestId === "string" &&
-          REQUEST_ID_PATTERN.test(requestInput.requestId)) {
-        requestId = requestInput.requestId;
-      }
+      requestId = readSafeRequestId(requestInput);
       const request = validateRequest(requestInput, this.maxPayloadBytes, this.maxPayloadDepth);
       requestId = request.requestId;
 
