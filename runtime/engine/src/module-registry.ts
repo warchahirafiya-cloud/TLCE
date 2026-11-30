@@ -9,7 +9,7 @@ const ID_PATTERN = /^[a-z][a-z0-9-]{2,63}$/;
 const PRERELEASE_PATTERN = "[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*";
 const VERSION_PATTERN = new RegExp(`^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-(${PRERELEASE_PATTERN}))?$`);
 const VERSION_RANGE_PATTERN = new RegExp(`^(?:\\*|[~^]?(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:${PRERELEASE_PATTERN}))?)$`);
-const NUMERIC_PRERELEASE_PATTERN = /^(0|[1-9]\\d*)$/;
+const NUMERIC_PRERELEASE_PATTERN = /^(0|[1-9][0-9]*)$/;
 
 interface ParsedVersion {
   major: bigint;
@@ -24,7 +24,7 @@ function parseVersion(version: string): ParsedVersion | undefined {
   const prerelease = match[4] ? match[4].split(".") : [];
   if (prerelease.some((identifier) =>
     !/^[0-9A-Za-z-]+$/.test(identifier) ||
-    (/^\\d+$/.test(identifier) && !NUMERIC_PRERELEASE_PATTERN.test(identifier))
+    (/^[0-9]+$/.test(identifier) && !NUMERIC_PRERELEASE_PATTERN.test(identifier))
   )) return undefined;
   return {
     major: BigInt(match[1]),
@@ -53,7 +53,7 @@ function compareVersions(left: ParsedVersion, right: ParsedVersion): number {
     if (a === undefined) return -1;
     if (b === undefined) return 1;
     if (a === b) continue;
-    const aNumeric = /^\\d+$/.test(a), bNumeric = /^\\d+$/.test(b);
+    const aNumeric = /^[0-9]+$/.test(a), bNumeric = /^[0-9]+$/.test(b);
     if (aNumeric && bNumeric) return compareNumericIdentifiers(a, b);
     if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
     return a < b ? -1 : 1;
