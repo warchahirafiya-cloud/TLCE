@@ -6,20 +6,37 @@ export interface RegisteredModule {
 }
 
 const ID_PATTERN = /^[a-z][a-z0-9-]{2,63}$/;
-const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
-const VERSION_RANGE_PATTERN = /^(?:\*|[~^]?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?)$/;
+const PRERELEASE_PATTERN = "[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*";
+const VERSION_PATTERN = new RegExp(`^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-(${PRERELEASE_PATTERN}))?$`);
+const VERSION_RANGE_PATTERN = new RegExp(`^(?:\\*|[~^]?(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:${PRERELEASE_PATTERN}))?)$`);
+const NUMERIC_PRERELEASE_PATTERN = /^(0|[1-9]\\d*)$/;
 
 interface ParsedVersion {
-  major: number;
-  minor: number;
-  patch: number;
+  major: bigint;
+  minor: bigint;
+  patch: bigint;
   prerelease: string[];
 }
 
 function parseVersion(version: string): ParsedVersion | undefined {
-  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$/.exec(version);
+  const match = VERSION_PATTERN.exec(version);
   if (!match) return undefined;
-  return { major: Number(match[1]), minor: Number(match[2]), patch: Number(match[3]), prerelease: match[4] ? match[4].split(".") : [] };
+  const prerelease = match[4] ? match[4].split(".") : [];
+  if (prerelease.some((identifier) =>
+    !/^[0-9A-Za-z-]+$/.test(identifier) ||
+    (/^\\d+$/.test(identifier) && !NUMERIC_PRERELEASE_PATTERN.test(identifier))
+  )) return undefined;
+  return {
+    major: BigInt(match[1]),
+    minor: BigInt(match[2]),
+    patch: BigInt(match[3]),
+    prerelease,
+  };
+}
+
+function compareNumericIdentifiers(left: string, right: string): number {
+  if (left.length !== right.length) return left.length < right.length ? -1 : 1;
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function compareVersions(left: ParsedVersion, right: ParsedVersion): number {
@@ -36,8 +53,8 @@ function compareVersions(left: ParsedVersion, right: ParsedVersion): number {
     if (a === undefined) return -1;
     if (b === undefined) return 1;
     if (a === b) continue;
-    const aNumeric = /^\d+$/.test(a), bNumeric = /^\d+$/.test(b);
-    if (aNumeric && bNumeric) return Number(a) < Number(b) ? -1 : 1;
+    const aNumeric = /^\\d+$/.test(a), bNumeric = /^\\d+$/.test(b);
+    if (aNumeric && bNumeric) return compareNumericIdentifiers(a, b);
     if (aNumeric !== bNumeric) return aNumeric ? -1 : 1;
     return a < b ? -1 : 1;
   }
@@ -54,12 +71,12 @@ function satisfiesVersionRange(version: string, range: string): boolean {
        actual.minor !== requested.minor || actual.patch !== requested.patch)) return false;
   if (compareVersions(actual, requested) < 0) return false;
   const upper = range.startsWith("~")
-    ? { major: requested.major, minor: requested.minor + 1, patch: 0, prerelease: [] }
-    : requested.major > 0
-      ? { major: requested.major + 1, minor: 0, patch: 0, prerelease: [] }
-      : requested.minor > 0
-        ? { major: 0, minor: requested.minor + 1, patch: 0, prerelease: [] }
-        : { major: 0, minor: 0, patch: requested.patch + 1, prerelease: [] };
+    ? { major: requested.major, minor: requested.minor + 1n, patch: 0n, prerelease: [] }
+    : requested.major > 0n
+      ? { major: requested.major + 1n, minor: 0n, patch: 0n, prerelease: [] }
+      : requested.minor > 0n
+        ? { major: 0n, minor: requested.minor + 1n, patch: 0n, prerelease: [] }
+        : { major: 0n, minor: 0n, patch: requested.patch + 1n, prerelease: [] };
   return compareVersions(actual, upper) < 0;
 }
 
@@ -141,7 +158,8 @@ export class ModuleRegistry {
   private validate(manifest: ModuleManifest): void {
     if (!manifest || typeof manifest !== "object") throw new Error("Invalid module manifest");
     if (typeof manifest.id !== "string" || !ID_PATTERN.test(manifest.id)) throw new Error("Invalid module id");
-    if (typeof manifest.version !== "string" || !VERSION_PATTERN.test(manifest.version)) throw new Error("Invalid module version");
+    if (typeof manifest.version !== "string" || !VERSION_PATTERN.test(manifest.version) ||
+        !parseVersion(manifest.version)) throw new Error("Invalid module version");
     if (typeof manifest.displayName !== "string" || !manifest.displayName.trim()) throw new Error("Module displayName is required");
     if (typeof manifest.apiVersion !== "string" || !manifest.apiVersion.trim()) throw new Error("Module apiVersion is required");
     if (typeof manifest.entrypoint !== "string" || !manifest.entrypoint.trim()) throw new Error("Module entrypoint is required");
@@ -151,10 +169,13 @@ export class ModuleRegistry {
 
     const dependencyIds = new Set<string>();
     for (const dependency of manifest.dependencies) {
+      const range = typeof dependency?.versionRange === "string" ? dependency.versionRange : "";
+      const normalizedRange = range.startsWith("^") || range.startsWith("~") ? range.slice(1) : range;
       if (!dependency || typeof dependency.moduleId !== "string" ||
           !ID_PATTERN.test(dependency.moduleId) ||
           typeof dependency.versionRange !== "string" ||
-          !VERSION_RANGE_PATTERN.test(dependency.versionRange)) {
+          !VERSION_RANGE_PATTERN.test(dependency.versionRange) ||
+          (range !== "*" && !parseVersion(normalizedRange))) {
         throw new Error("Invalid module dependency declaration");
       }
       if (dependency.moduleId === manifest.id || dependencyIds.has(dependency.moduleId)) {
