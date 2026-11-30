@@ -26,7 +26,7 @@ export class RuntimeEngine {
   private readonly active = new Set<string>();
   private readonly starting = new Map<string, Promise<void>>();
   private readonly stopping = new Map<string, Promise<void>>();
-  private startQueue: Promise<void> = Promise.resolve();
+  private lifecycleQueue: Promise<void> = Promise.resolve();
   private readonly states = new Map<string, ModuleLifecycleState>();
   private readonly requestIdFactory: () => string;
   private readonly permissionPolicy: NonNullable<RuntimeOptions["permissionPolicy"]>;
@@ -37,11 +37,11 @@ export class RuntimeEngine {
   }
 
   startModule(moduleId: string): Promise<void> {
-    const operation = this.startQueue.then(
+    const operation = this.lifecycleQueue.then(
       () => this.startModuleTransaction(moduleId),
       () => this.startModuleTransaction(moduleId),
     );
-    this.startQueue = operation.then(() => undefined, () => undefined);
+    this.lifecycleQueue = operation.then(() => undefined, () => undefined);
     return operation;
   }
 
@@ -58,7 +58,7 @@ export class RuntimeEngine {
     } catch (error) {
       for (const startedId of startedByTransaction.reverse()) {
         try {
-          await this.stopModule(startedId);
+          await this.stopSingleModule(startedId);
         } catch {
           // Preserve the original startup failure; lifecycleState exposes rollback failures.
         }
@@ -129,14 +129,30 @@ export class RuntimeEngine {
     return health;
   }
 
-  async stopModule(moduleId: string): Promise<void> {
+  stopModule(moduleId: string): Promise<void> {
+    const operation = this.lifecycleQueue.then(
+      () => this.stopSingleModule(moduleId),
+      () => this.stopSingleModule(moduleId),
+    );
+    this.lifecycleQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  private async stopSingleModule(moduleId: string): Promise<void> {
     const registered = this.registry.get(moduleId);
     if (!registered) throw new Error(`Unknown module: ${moduleId}`);
-    const starting = this.starting.get(moduleId);
-    if (starting) { try { await starting; } catch { return; } }
+    if (!this.active.has(moduleId)) return;
+
+    const activeDependents = this.registry.list()
+      .filter((record) => record.manifest.id !== moduleId && this.active.has(record.manifest.id))
+      .filter((record) => record.manifest.dependencies.some((dependency) => dependency.moduleId === moduleId))
+      .map((record) => record.manifest.id);
+    if (activeDependents.length > 0) {
+      throw new Error(`Cannot stop module ${moduleId} while active dependents exist: ${activeDependents.join(", ")}`);
+    }
+
     const pending = this.stopping.get(moduleId);
     if (pending) return pending;
-    if (!this.active.has(moduleId)) return;
 
     const operation = (async () => {
       await registered.implementation.stop();
