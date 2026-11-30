@@ -147,3 +147,52 @@ test("rejects duplicate permission resources and self-dependencies", () => {
     dependencies: [{ moduleId: "quest-pulse", versionRange: "*" }],
   }, implementation), /Self or duplicate/);
 });
+
+
+test("rejects malformed semantic prerelease identifiers", () => {
+  for (const version of ["1.0.0-", "1.0.0-alpha..1", "1.0.0-01", "1.0.0-.alpha"]) {
+    const registry = new ModuleRegistry();
+    assert.throws(
+      () => registry.register({ ...manifest, version }, implementation),
+      /Invalid module version/,
+      version,
+    );
+  }
+});
+
+test("rejects malformed prerelease identifiers in dependency ranges", () => {
+  for (const versionRange of ["^1.0.0-01", "~1.0.0-alpha..1", "1.0.0-"]) {
+    const registry = new ModuleRegistry();
+    assert.throws(() => registry.register({
+      ...manifest,
+      dependencies: [{ moduleId: "tlce-core", versionRange }],
+    }, implementation), /Invalid module dependency declaration/, versionRange);
+  }
+});
+
+test("compares arbitrarily long numeric semantic-version identifiers without Number overflow", () => {
+  const cases = [
+    ["^1.0.0-999999999999999999999999", "1.0.0-100000000000000000000000", false],
+    ["^1.0.0-99999999999999999999999", "1.0.0-100000000000000000000000", true],
+    ["^1000000000000000000000.0.0", "999999999999999999999.0.0", false],
+  ] as const;
+
+  for (const [versionRange, version, compatible] of cases) {
+    const registry = new ModuleRegistry();
+    registry.register({
+      ...manifest,
+      dependencies: [{ moduleId: "tlce-core", versionRange }],
+    }, implementation);
+    registry.register({
+      ...manifest,
+      id: "tlce-core",
+      displayName: "TLCE Core",
+      version,
+    }, implementation);
+    if (compatible) {
+      assert.doesNotThrow(() => registry.resolveStartOrder("quest-pulse"), versionRange);
+    } else {
+      assert.throws(() => registry.resolveStartOrder("quest-pulse"), /Incompatible dependency/, versionRange);
+    }
+  }
+});
