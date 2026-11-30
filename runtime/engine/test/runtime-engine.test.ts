@@ -192,3 +192,75 @@ test("rejects an empty request identifier", async () => {
   const engine = new RuntimeEngine(registry, { requestIdFactory: () => " " });
   await assert.rejects(() => engine.startModule("quest-pulse"), /non-empty string/);
 });
+
+
+test("serializes stop requests behind an in-flight module startup", async () => {
+  const calls: string[] = [];
+  let releaseStart!: () => void;
+  let signalStart!: () => void;
+  const startGate = new Promise<void>((resolve) => { releaseStart = resolve; });
+  const startEntered = new Promise<void>((resolve) => { signalStart = resolve; });
+  const registry = new ModuleRegistry();
+  registry.register({ ...manifest, requestedPermissions: [] }, {
+    async initialize() {},
+    async start() { calls.push("start"); signalStart(); await startGate; },
+    async health() { return { state: "ready", checkedAt: new Date(0).toISOString() }; },
+    async stop() { calls.push("stop"); },
+  });
+  const engine = new RuntimeEngine(registry);
+  const starting = engine.startModule("quest-pulse");
+  await startEntered;
+  const stopping = engine.stopModule("quest-pulse");
+  releaseStart();
+  await Promise.all([starting, stopping]);
+  assert.deepEqual(calls, ["start", "stop"]);
+  assert.equal(engine.isActive("quest-pulse"), false);
+  assert.equal(engine.lifecycleState("quest-pulse"), "stopped");
+});
+
+test("does not stop a dependency while an active dependent module uses it", async () => {
+  const calls: string[] = [];
+  let releaseApplicationStart!: () => void;
+  let signalApplicationStart!: () => void;
+  const applicationStartGate = new Promise<void>((resolve) => { releaseApplicationStart = resolve; });
+  const applicationStartEntered = new Promise<void>((resolve) => { signalApplicationStart = resolve; });
+  const registry = new ModuleRegistry();
+  const dependency: ModuleManifest = {
+    ...manifest,
+    id: "tlce-core",
+    displayName: "TLCE Core",
+    dependencies: [],
+    requestedPermissions: [],
+  };
+  const application: ModuleManifest = {
+    ...manifest,
+    dependencies: [{ moduleId: "tlce-core", versionRange: "^1.0.0" }],
+    requestedPermissions: [],
+  };
+  registry.register(application, {
+    async initialize() {},
+    async start() { calls.push("application:start"); signalApplicationStart(); await applicationStartGate; },
+    async health() { return { state: "ready", checkedAt: new Date(0).toISOString() }; },
+    async stop() { calls.push("application:stop"); },
+  });
+  registry.register(dependency, {
+    async initialize() {},
+    async start() { calls.push("core:start"); },
+    async health() { return { state: "ready", checkedAt: new Date(0).toISOString() }; },
+    async stop() { calls.push("core:stop"); },
+  });
+
+  const engine = new RuntimeEngine(registry);
+  const starting = engine.startModule("quest-pulse");
+  await applicationStartEntered;
+  const stoppingDependency = engine.stopModule("tlce-core");
+  releaseApplicationStart();
+  await starting;
+  await assert.rejects(stoppingDependency, /active dependents exist/);
+  assert.equal(engine.isActive("tlce-core"), true);
+  assert.equal(engine.isActive("quest-pulse"), true);
+
+  await engine.stopModule("quest-pulse");
+  await engine.stopModule("tlce-core");
+  assert.deepEqual(calls, ["core:start", "application:start", "application:stop", "core:stop"]);
+});
