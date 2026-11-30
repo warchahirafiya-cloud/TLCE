@@ -36,7 +36,7 @@
 6. **Production identity and gateway:** implement OIDC/JWT verification, schema validation, shared rate limiting, quotas, tenant isolation and an actual HTTP/edge adapter.
 7. **Persistent audit:** implement an append-only audit sink, access controls, encryption, retention and operational alerts.
 8. **Operations:** implement configuration schema validation, secret injection, structured telemetry, traces, health/readiness probes, SLOs, backups and incident response.
-9. **Supply-chain reproducibility:** commit a dependency lockfile, move CI to `npm ci`, and add SBOM, dependency and secret scans.
+9. **Supply-chain security:** dependency lockfile v3 is committed; CI and QuestPulse browser builds use `npm ci`, and Wrangler is pinned to the committed lockfile. SBOM generation, dependency vulnerability scanning, and secret scanning remain outstanding.
 10. **QuestPulse source integration:** complete authoritative source inventory, route/schema/business-rule mapping and field-level migration/contract tests. Keep the original `app.asar` read-only.
 11. **Store transaction workflows:** if the intended release includes third-party publishing or purchases, implement developer identity/approval, secure uploads, malware/signature checks, moderation, persistent catalogue storage, checkout/payment, refunds and audit trails. Until then, retain the current informational/static scope and do not present these capabilities as live.
 12. **Release readiness:** complete integration, threat-model review, abuse-case tests, real-browser E2E, accessibility review, independent security review, staging and rollback rehearsal.
