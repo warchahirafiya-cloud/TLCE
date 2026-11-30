@@ -32,7 +32,7 @@
 2. **Legal and public trust:** publish reviewed privacy, terms, contact/support, content-removal and complaint procedures. Confirm the public site does not imply active services that are not implemented.
 3. **Durable events:** implement and contract-test a durable idempotency store with atomic claims, leases, crash recovery and retention; add durable broker and dead-letter adapters plus replay/poison-message procedures.
 4. **Network egress:** add network-level private-range and cloud-metadata blocking around the existing DNS-aware, IP-pinned outbound HTTP helper.
-5. **Execution isolation:** implement signed module artifacts and a hardened process/container isolation boundary before any dynamic module loading.
+5. **Execution isolation:** threat model and acceptance gates are documented in `docs/security/MODULE_ISOLATION_THREAT_MODEL.md`. Actual isolated execution, signed artifact verification, and adversarial isolation tests remain unimplemented; keep the runtime restricted to trusted first-party code until those gates pass.
 6. **Production identity and gateway:** implement OIDC/JWT verification, schema validation, shared rate limiting, quotas, tenant isolation and an actual HTTP/edge adapter.
 7. **Persistent audit:** implement an append-only audit sink, access controls, encryption, retention and operational alerts.
 8. **Operations:** implement configuration schema validation, secret injection, structured telemetry, traces, health/readiness probes, SLOs, backups and incident response.
