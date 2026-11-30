@@ -58,6 +58,42 @@ test("resolves dependencies before the requested module", () => {
   );
 });
 
+test("supports caret and tilde semantic-version dependency ranges", () => {
+  for (const [range, version, compatible] of [
+    ["^1.2.3", "1.9.0", true],
+    ["^1.2.3", "2.0.0", false],
+    ["~1.2.3", "1.2.9", true],
+    ["~1.2.3", "1.3.0", false],
+    ["^0.2.3", "0.2.9", true],
+    ["^0.2.3", "0.3.0", false],
+  ] as const) {
+    const registry = new ModuleRegistry();
+    registry.register({
+      ...manifest,
+      dependencies: [{ moduleId: "tlce-core", versionRange: range }],
+    }, implementation);
+    registry.register({
+      ...manifest,
+      id: "tlce-core",
+      displayName: "TLCE Core",
+      version,
+    }, implementation);
+    if (compatible) {
+      assert.doesNotThrow(() => registry.resolveStartOrder("quest-pulse"), range);
+    } else {
+      assert.throws(() => registry.resolveStartOrder("quest-pulse"), /Incompatible dependency/, range);
+    }
+  }
+});
+
+test("rejects unsupported dependency range syntax", () => {
+  const registry = new ModuleRegistry();
+  assert.throws(() => registry.register({
+    ...manifest,
+    dependencies: [{ moduleId: "tlce-core", versionRange: ">=1.0.0" }],
+  }, implementation), /Invalid module dependency declaration/);
+});
+
 test("rejects missing dependencies and dependency cycles", () => {
   const missingRegistry = new ModuleRegistry();
   missingRegistry.register({
