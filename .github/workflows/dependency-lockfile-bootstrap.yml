@@ -1,0 +1,41 @@
+name: Dependency Lockfile Bootstrap
+on:
+  push:
+    branches:
+      - fix/runtime-dependency-safety-2026-11-30
+    paths:
+      - "package.json"
+      - ".github/workflows/dependency-lockfile-bootstrap.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "package.json"
+      - ".github/workflows/dependency-lockfile-bootstrap.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Generate npm lockfile from declared dependencies
+        run: npm install --package-lock-only --no-audit --no-fund
+      - name: Verify clean reproducible install
+        run: npm ci --no-audit --no-fund
+      - name: Verify TypeScript and unit tests
+        run: npm run typecheck && npm test
+      - name: Upload generated lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlce-package-lock-${{ github.sha }}
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
