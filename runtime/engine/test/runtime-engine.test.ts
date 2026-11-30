@@ -81,6 +81,43 @@ test("cleans up a module when startup fails", async () => {
   assert.equal(engine.isActive("quest-pulse"), false);
 });
 
+test("rolls back newly started dependencies when a dependent module fails", async () => {
+  const calls: string[] = [];
+  const registry = new ModuleRegistry();
+  const dependency: ModuleManifest = {
+    ...manifest,
+    id: "tlce-core",
+    displayName: "TLCE Core",
+    dependencies: [],
+    requestedPermissions: [],
+  };
+  const application: ModuleManifest = {
+    ...manifest,
+    dependencies: [{ moduleId: "tlce-core", versionRange: "^1.0.0" }],
+    requestedPermissions: [],
+  };
+  registry.register(application, {
+    async initialize() {},
+    async start() { calls.push("app:start"); throw new Error("app startup failed"); },
+    async health() { return { state: "failed", checkedAt: new Date(0).toISOString() }; },
+    async stop() { calls.push("app:stop"); },
+  });
+  registry.register(dependency, {
+    async initialize() {},
+    async start() { calls.push("core:start"); },
+    async health() { return { state: "ready", checkedAt: new Date(0).toISOString() }; },
+    async stop() { calls.push("core:stop"); },
+  });
+
+  const engine = new RuntimeEngine(registry);
+  await assert.rejects(() => engine.startModule("quest-pulse"), /app startup failed/);
+
+  assert.deepEqual(calls, ["core:start", "app:start", "app:stop", "core:stop"]);
+  assert.equal(engine.isActive("tlce-core"), false);
+  assert.equal(engine.lifecycleState("tlce-core"), "stopped");
+  assert.equal(engine.isActive("quest-pulse"), false);
+});
+
 test("coalesces concurrent starts into one lifecycle execution", async () => {
   let initializeCount = 0, startCount = 0;
   let releaseStart!: () => void;
