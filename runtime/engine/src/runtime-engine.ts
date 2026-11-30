@@ -26,6 +26,7 @@ export class RuntimeEngine {
   private readonly active = new Set<string>();
   private readonly starting = new Map<string, Promise<void>>();
   private readonly stopping = new Map<string, Promise<void>>();
+  private startQueue: Promise<void> = Promise.resolve();
   private readonly states = new Map<string, ModuleLifecycleState>();
   private readonly requestIdFactory: () => string;
   private readonly permissionPolicy: NonNullable<RuntimeOptions["permissionPolicy"]>;
@@ -35,10 +36,34 @@ export class RuntimeEngine {
     this.permissionPolicy = options.permissionPolicy ?? (() => []);
   }
 
-  async startModule(moduleId: string): Promise<void> {
+  startModule(moduleId: string): Promise<void> {
+    const operation = this.startQueue.then(
+      () => this.startModuleTransaction(moduleId),
+      () => this.startModuleTransaction(moduleId),
+    );
+    this.startQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  private async startModuleTransaction(moduleId: string): Promise<void> {
     if (!this.registry.get(moduleId)) throw new Error(`Unknown module: ${moduleId}`);
-    for (const registered of this.registry.resolveStartOrder(moduleId)) {
-      await this.startSingleModule(registered.manifest.id);
+    const startedByTransaction: string[] = [];
+    try {
+      for (const registered of this.registry.resolveStartOrder(moduleId)) {
+        const dependencyId = registered.manifest.id;
+        const wasActive = this.active.has(dependencyId);
+        await this.startSingleModule(dependencyId);
+        if (!wasActive && this.active.has(dependencyId)) startedByTransaction.push(dependencyId);
+      }
+    } catch (error) {
+      for (const startedId of startedByTransaction.reverse()) {
+        try {
+          await this.stopModule(startedId);
+        } catch {
+          // Preserve the original startup failure; lifecycleState exposes rollback failures.
+        }
+      }
+      throw error;
     }
   }
 
